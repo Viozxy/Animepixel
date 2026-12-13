@@ -1,4 +1,4 @@
--- Anime Pixel Legends: Dashboard + Auto Summon x50 + Discord แจ้ง Mythic ขึ้นไป
+-- Dentiny | Anime Pixel Legends: Dashboard + Auto Summon x50 + Discord แจ้ง Mythic ขึ้นไป
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
@@ -6,14 +6,16 @@ local VirtualUser = game:GetService("VirtualUser")
 local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
+local BRAND = "DENTINY"
+local GAME_NAME = "ANIME PIXEL LEGENDS"
+
 local KEYWORDS = {"roll", "summon", "gacha", "hatch", "draw", "pull", "egg", "spin", "banner"}
 local BLACKLIST = {"libmp"}
-local WHITE = Color3.new(1, 1, 1)
 
 local S = {
     Webhook = getgenv().APL_Webhook or "",
     Delay = 0.05,
-    MaxRounds = 0,           -- 0 = ไม่จำกัด
+    MaxRounds = 0, -- 0 = ไม่จำกัด
     Running = false,
     Learn = false,
     Rounds = 0,
@@ -25,146 +27,291 @@ local S = {
     LastNotify = 0,
 }
 
--- ===== GUI =====
-local guiParent
-pcall(function() guiParent = (gethui and gethui()) or game:GetService("CoreGui") end)
-guiParent = guiParent or LP:WaitForChild("PlayerGui")
-local old = guiParent:FindFirstChild("APL_Dashboard")
-if old then old:Destroy() end
+-- ===== สี =====
+local C = {
+    White = Color3.new(1, 1, 1),
+    Card = Color3.fromRGB(40, 34, 68),
+    Field = Color3.fromRGB(22, 19, 40),
+    Purple = Color3.fromRGB(139, 92, 246),
+    Pink = Color3.fromRGB(236, 72, 153),
+    Gold = Color3.fromRGB(251, 191, 36),
+    Green = Color3.fromRGB(34, 197, 94),
+    Red = Color3.fromRGB(239, 68, 68),
+    Muted = Color3.fromRGB(160, 155, 190),
+    Text = Color3.fromRGB(240, 238, 250),
+}
 
+-- ===== ตัวช่วยสร้าง UI =====
 local function mk(class, props, parent)
     local o = Instance.new(class)
     for k, v in pairs(props) do o[k] = v end
     o.Parent = parent
     return o
 end
-
-local gui = mk("ScreenGui", {Name = "APL_Dashboard", ResetOnSpawn = false}, guiParent)
-local main = mk("Frame", {
-    Size = UDim2.new(0, 300, 0, 330), Position = UDim2.new(0, 10, 0, 50),
-    BackgroundColor3 = Color3.fromRGB(25, 25, 35), BorderSizePixel = 0,
-}, gui)
-local title = mk("TextButton", {
-    Size = UDim2.new(1, -34, 0, 28), BackgroundColor3 = Color3.fromRGB(60, 40, 120),
-    Text = "Anime Pixel Legends • Dashboard", TextColor3 = WHITE, TextSize = 13,
-    AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
-local minBtn = mk("TextButton", {
-    Size = UDim2.new(0, 34, 0, 28), Position = UDim2.new(1, -34, 0, 0),
-    BackgroundColor3 = Color3.fromRGB(90, 60, 160), Text = "–", TextColor3 = WHITE,
-    TextSize = 18, BorderSizePixel = 0,
-}, main)
-local body = mk("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, -28), Position = UDim2.new(0, 0, 0, 28),
-    BackgroundTransparency = 1, BorderSizePixel = 0,
-    CanvasSize = UDim2.new(0, 0, 0, 480), ScrollBarThickness = 4,
-}, main)
-
--- ลากย้ายหน้าต่าง
-local dragging, dragStart, startPos
-title.InputBegan:Connect(function(i)
-    if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging, dragStart, startPos = true, i.Position, main.Position
-        i.Changed:Connect(function()
-            if i.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-UIS.InputChanged:Connect(function(i)
-    if dragging and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
-        local d = i.Position - dragStart
-        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-    end
-end)
-
-local minimized = false
-minBtn.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    body.Visible = not minimized
-    main.Size = minimized and UDim2.new(0, 300, 0, 28) or UDim2.new(0, 300, 0, 330)
-    minBtn.Text = minimized and "+" or "–"
-end)
-
--- สถิติ
-local stats = mk("TextLabel", {
-    Position = UDim2.new(0, 8, 0, 6), Size = UDim2.new(1, -16, 0, 92),
-    BackgroundColor3 = Color3.fromRGB(35, 35, 50), TextColor3 = WHITE, TextSize = 14,
-    TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-    Text = "", BorderSizePixel = 0,
-}, body)
-
-local startBtn = mk("TextButton", {
-    Position = UDim2.new(0, 8, 0, 104), Size = UDim2.new(1, -16, 0, 34),
-    BackgroundColor3 = Color3.fromRGB(40, 150, 70), Text = "▶ เริ่มสุ่ม",
-    TextColor3 = WHITE, TextSize = 16, BorderSizePixel = 0,
-}, body)
-
-local hookBox = mk("TextBox", {
-    Position = UDim2.new(0, 8, 0, 146), Size = UDim2.new(1, -16, 0, 30),
-    BackgroundColor3 = Color3.fromRGB(45, 45, 60), TextColor3 = WHITE, TextSize = 12,
-    PlaceholderText = "วางลิงก์ Discord webhook ตรงนี้", Text = S.Webhook,
-    ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, BorderSizePixel = 0,
-}, body)
-local saveBtn = mk("TextButton", {
-    Position = UDim2.new(0, 8, 0, 182), Size = UDim2.new(1, -16, 0, 30),
-    BackgroundColor3 = Color3.fromRGB(70, 90, 200), Text = "💾 บันทึก + ทดสอบ Discord",
-    TextColor3 = WHITE, TextSize = 14, BorderSizePixel = 0,
-}, body)
-
-local function row(y, text, default, cb)
-    mk("TextLabel", {
-        Position = UDim2.new(0, 8, 0, y), Size = UDim2.new(0.55, -8, 0, 28),
-        BackgroundTransparency = 1, Text = text, TextColor3 = WHITE, TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, body)
-    local box = mk("TextBox", {
-        Position = UDim2.new(0.55, 0, 0, y), Size = UDim2.new(0.45, -8, 0, 28),
-        BackgroundColor3 = Color3.fromRGB(45, 45, 60), Text = tostring(default),
-        TextColor3 = WHITE, TextSize = 14, ClearTextOnFocus = false, BorderSizePixel = 0,
-    }, body)
-    box.FocusLost:Connect(function() cb(box) end)
+local function corner(o, r) return mk("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+local function stroke(o, color, t, tr)
+    return mk("UIStroke", {Color = color, Thickness = t or 1, Transparency = tr or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
+end
+local function gradient(o, c0, c1, rot)
+    return mk("UIGradient", {Color = ColorSequence.new(c0, c1), Rotation = rot or 0}, o)
 end
 
-row(218, "หน่วงต่อรอบ (วิ)", S.Delay, function(box)
+local guiParent
+pcall(function() guiParent = (gethui and gethui()) or game:GetService("CoreGui") end)
+guiParent = guiParent or LP:WaitForChild("PlayerGui")
+local oldGui = guiParent:FindFirstChild("Dentiny_APL")
+if oldGui then oldGui:Destroy() end
+
+local gui = mk("ScreenGui", {Name = "Dentiny_APL", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, guiParent)
+
+-- ===== หน้าต่างหลัก =====
+local main = mk("Frame", {
+    Size = UDim2.new(0, 320, 0, 440), Position = UDim2.new(0, 10, 0, 50),
+    BackgroundColor3 = C.White, BorderSizePixel = 0, ClipsDescendants = true,
+}, gui)
+corner(main, 16)
+gradient(main, Color3.fromRGB(34, 27, 66), Color3.fromRGB(14, 12, 28), 90)
+stroke(main, C.Purple, 2, 0.15)
+
+-- ส่วนหัว
+local header = mk("Frame", {Size = UDim2.new(1, 0, 0, 62), BackgroundTransparency = 1, Active = true}, main)
+local brand = mk("TextLabel", {
+    Position = UDim2.new(0, 16, 0, 8), Size = UDim2.new(1, -70, 0, 28),
+    BackgroundTransparency = 1, Text = "✦ " .. BRAND, TextColor3 = C.White,
+    Font = Enum.Font.GothamBlack, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+gradient(brand, C.Gold, C.Pink, 0)
+mk("TextLabel", {
+    Position = UDim2.new(0, 16, 0, 36), Size = UDim2.new(1, -70, 0, 16),
+    BackgroundTransparency = 1, Text = GAME_NAME, TextColor3 = C.Muted,
+    Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+local minBtn = mk("TextButton", {
+    Position = UDim2.new(1, -46, 0, 14), Size = UDim2.new(0, 32, 0, 32),
+    BackgroundColor3 = C.Card, Text = "–", TextColor3 = C.White,
+    Font = Enum.Font.GothamBold, TextSize = 20, AutoButtonColor = true,
+}, header)
+corner(minBtn, 10)
+stroke(minBtn, C.Purple, 1, 0.4)
+mk("Frame", {
+    Position = UDim2.new(0, 12, 1, -1), Size = UDim2.new(1, -24, 0, 1),
+    BackgroundColor3 = C.Purple, BackgroundTransparency = 0.6, BorderSizePixel = 0,
+}, header)
+
+-- ปุ่มวงกลมตอนย่อ
+local mini = mk("TextButton", {
+    Size = UDim2.new(0, 48, 0, 48), Position = main.Position, BackgroundColor3 = C.White,
+    Text = "D", TextColor3 = C.White, Font = Enum.Font.GothamBlack, TextSize = 24,
+    Visible = false,
+}, gui)
+corner(mini, 24)
+gradient(mini, C.Purple, C.Pink, 45)
+stroke(mini, C.Gold, 2, 0)
+
+-- ลากย้าย
+local function makeDraggable(handle, target, onMove)
+    local dragging, dragStart, startPos
+    handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging, dragStart, startPos = true, i.Position, target.Position
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = i.Position - dragStart
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            if onMove then onMove() end
+        end
+    end)
+end
+makeDraggable(header, main)
+
+minBtn.MouseButton1Click:Connect(function()
+    mini.Position = main.Position
+    main.Visible = false
+    mini.Visible = true
+end)
+mini.MouseButton1Click:Connect(function()
+    main.Position = mini.Position
+    mini.Visible = false
+    main.Visible = true
+end)
+
+-- ===== เนื้อหา =====
+local body = mk("ScrollingFrame", {
+    Position = UDim2.new(0, 0, 0, 64), Size = UDim2.new(1, 0, 1, -64),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.Purple, CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, main)
+mk("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center}, body)
+mk("UIPadding", {PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12),
+    PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)}, body)
+
+local order = 0
+local function nextOrder() order = order + 1 return order end
+
+-- สถานะ
+local statusPill = mk("Frame", {
+    Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = C.Card, LayoutOrder = nextOrder(),
+}, body)
+corner(statusPill, 15)
+local dot = mk("Frame", {
+    Position = UDim2.new(0, 12, 0.5, -5), Size = UDim2.new(0, 10, 0, 10),
+    BackgroundColor3 = C.Muted, BorderSizePixel = 0,
+}, statusPill)
+corner(dot, 5)
+local statusText = mk("TextLabel", {
+    Position = UDim2.new(0, 30, 0, 0), Size = UDim2.new(1, -40, 1, 0),
+    BackgroundTransparency = 1, Text = "หยุดอยู่", TextColor3 = C.Text,
+    Font = Enum.Font.GothamMedium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+}, statusPill)
+
+-- การ์ดสถิติ
+local grid = mk("Frame", {Size = UDim2.new(1, 0, 0, 120), BackgroundTransparency = 1, LayoutOrder = nextOrder()}, body)
+mk("UIGridLayout", {CellSize = UDim2.new(0.5, -4, 0, 56), CellPadding = UDim2.new(0, 8, 0, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder}, grid)
+
+local function statCard(caption, accent, idx)
+    local f = mk("Frame", {BackgroundColor3 = C.Card, LayoutOrder = idx}, grid)
+    corner(f, 12)
+    stroke(f, accent, 1, 0.6)
+    local v = mk("TextLabel", {
+        Position = UDim2.new(0, 10, 0, 6), Size = UDim2.new(1, -20, 0, 28),
+        BackgroundTransparency = 1, Text = "0", TextColor3 = accent,
+        Font = Enum.Font.GothamBold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left,
+    }, f)
+    mk("TextLabel", {
+        Position = UDim2.new(0, 10, 0, 34), Size = UDim2.new(1, -20, 0, 16),
+        BackgroundTransparency = 1, Text = caption, TextColor3 = C.Muted,
+        Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+    }, f)
+    return v
+end
+local vRounds = statCard("รอบที่สุ่ม (x50)", C.Purple, 1)
+local vChars = statCard("ตัวละครประมาณ", C.Gold, 2)
+local vHits = statCard("Mythic ขึ้นไป", C.Pink, 3)
+local vTime = statCard("เวลารวม", C.Green, 4)
+
+-- ปุ่มเริ่ม/หยุด
+local startBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.Green, Text = "▶  เริ่มสุ่ม",
+    TextColor3 = C.White, Font = Enum.Font.GothamBold, TextSize = 17, LayoutOrder = nextOrder(),
+}, body)
+corner(startBtn, 12)
+gradient(startBtn, C.White, Color3.fromRGB(180, 180, 180), 90)
+
+local function section(text)
+    return mk("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = text,
+        TextColor3 = C.Gold, Font = Enum.Font.GothamBold, TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = nextOrder(),
+    }, body)
+end
+
+-- Discord
+section("DISCORD WEBHOOK")
+local hookBox = mk("TextBox", {
+    Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.Field, TextColor3 = C.Text,
+    PlaceholderText = "วางลิงก์ webhook ตรงนี้", PlaceholderColor3 = C.Muted,
+    Text = S.Webhook, Font = Enum.Font.Gotham, TextSize = 12, ClearTextOnFocus = false,
+    TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = nextOrder(),
+}, body)
+corner(hookBox, 10)
+stroke(hookBox, C.Purple, 1, 0.5)
+mk("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, hookBox)
+
+local saveBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.Purple, Text = "💾  บันทึก + ทดสอบ Discord",
+    TextColor3 = C.White, Font = Enum.Font.GothamBold, TextSize = 13, LayoutOrder = nextOrder(),
+}, body)
+corner(saveBtn, 10)
+gradient(saveBtn, C.White, Color3.fromRGB(190, 190, 190), 90)
+
+-- ตั้งค่า
+section("ตั้งค่า")
+local setRow = mk("Frame", {Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1, LayoutOrder = nextOrder()}, body)
+
+local function field(x, w, caption, default, cb)
+    mk("TextLabel", {
+        Position = UDim2.new(x, 0, 0, 0), Size = UDim2.new(w, -4, 0, 16),
+        BackgroundTransparency = 1, Text = caption, TextColor3 = C.Muted,
+        Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+    }, setRow)
+    local box = mk("TextBox", {
+        Position = UDim2.new(x, 0, 0, 20), Size = UDim2.new(w, -4, 0, 34),
+        BackgroundColor3 = C.Field, Text = tostring(default), TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold, TextSize = 14, ClearTextOnFocus = false,
+    }, setRow)
+    corner(box, 10)
+    stroke(box, C.Purple, 1, 0.5)
+    box.FocusLost:Connect(function() cb(box) end)
+end
+field(0, 0.5, "หน่วงต่อรอบ (วิ)", S.Delay, function(box)
     local v = tonumber(box.Text)
     if v and v >= 0 then S.Delay = v else box.Text = tostring(S.Delay) end
 end)
-row(250, "หยุดหลังกี่รอบ (0=ไม่จำกัด)", S.MaxRounds, function(box)
+field(0.5, 0.5, "หยุดหลังกี่รอบ (0=ไม่จำกัด)", S.MaxRounds, function(box)
     local v = tonumber(box.Text)
     if v and v >= 0 then S.MaxRounds = math.floor(v) else box.Text = tostring(S.MaxRounds) end
 end)
 
+-- เลือกความหายาก
+section("แจ้งเตือนเมื่อได้")
+local pillRow = mk("Frame", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = nextOrder()}, body)
+mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder}, pillRow)
+local pillColors = {mythic = C.Pink, secret = C.Gold, exclusive = C.Purple}
 for i, name in ipairs({"mythic", "secret", "exclusive"}) do
     local b = mk("TextButton", {
-        Position = UDim2.new((i - 1) / 3, 4, 0, 284), Size = UDim2.new(1 / 3, -6, 0, 28),
-        BackgroundColor3 = Color3.fromRGB(60, 60, 80), TextColor3 = WHITE, TextSize = 13,
-        Text = "✅ " .. name, BorderSizePixel = 0,
-    }, body)
+        Size = UDim2.new(1 / 3, -4, 1, 0), BackgroundColor3 = pillColors[name],
+        Text = name:upper(), TextColor3 = C.White, Font = Enum.Font.GothamBold,
+        TextSize = 11, LayoutOrder = i,
+    }, pillRow)
+    corner(b, 16)
     b.MouseButton1Click:Connect(function()
         S.Rarities[name] = not S.Rarities[name]
-        b.Text = (S.Rarities[name] and "✅ " or "❌ ") .. name
+        b.BackgroundColor3 = S.Rarities[name] and pillColors[name] or C.Field
+        b.TextColor3 = S.Rarities[name] and C.White or C.Muted
     end)
 end
 
 local relearnBtn = mk("TextButton", {
-    Position = UDim2.new(0, 8, 0, 318), Size = UDim2.new(1, -16, 0, 28),
-    BackgroundColor3 = Color3.fromRGB(120, 80, 30), Text = "🔄 จับ Remote ใหม่ (ถ้า Roll ใช้ไม่ได้)",
-    TextColor3 = WHITE, TextSize = 13, BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = C.Card,
+    Text = "🔄  จับ Remote ใหม่ (ถ้า Roll ใช้ไม่ได้)", TextColor3 = C.Text,
+    Font = Enum.Font.GothamMedium, TextSize = 12, LayoutOrder = nextOrder(),
 }, body)
+corner(relearnBtn, 10)
+stroke(relearnBtn, C.Gold, 1, 0.6)
 
+-- บันทึกเหตุการณ์
+section("LOG")
 local logLabel = mk("TextLabel", {
-    Position = UDim2.new(0, 8, 0, 354), Size = UDim2.new(1, -16, 0, 110),
-    BackgroundColor3 = Color3.fromRGB(15, 15, 22), TextColor3 = Color3.fromRGB(200, 200, 220),
-    TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-    TextWrapped = true, Text = "", BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 104), BackgroundColor3 = C.Field, TextColor3 = C.Muted,
+    Font = Enum.Font.Code, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = "",
+    LayoutOrder = nextOrder(),
+}, body)
+corner(logLabel, 10)
+mk("UIPadding", {PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, logLabel)
+
+mk("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
+    Text = BRAND .. " • " .. GAME_NAME, TextColor3 = C.Muted,
+    Font = Enum.Font.Gotham, TextSize = 10, LayoutOrder = nextOrder(),
 }, body)
 
 local logs = {}
 local function log(msg)
     table.insert(logs, os.date("%H:%M:%S ") .. msg)
-    if #logs > 7 then table.remove(logs, 1) end
+    if #logs > 6 then table.remove(logs, 1) end
     logLabel.Text = table.concat(logs, "\n")
-    print("[APL] " .. msg)
+    print("[" .. BRAND .. "] " .. msg)
 end
 
 -- ===== Discord =====
@@ -184,7 +331,7 @@ local function sendWebhook(titleText, desc, color)
         Headers = {["Content-Type"] = "application/json"},
         Body = HttpService:JSONEncode({embeds = {{
             title = titleText, description = desc, color = color or 16711680,
-            footer = {text = "Player: " .. LP.Name},
+            footer = {text = BRAND .. " • " .. GAME_NAME .. " • " .. LP.Name},
         }}}),
     })
     local code = ok and res and (res.StatusCode or res.Status)
@@ -194,9 +341,9 @@ local function sendWebhook(titleText, desc, color)
 end
 
 saveBtn.MouseButton1Click:Connect(function()
-    S.Webhook = hookBox.Text:gsub("%s+", "")
+    S.Webhook = (hookBox.Text:gsub("%s+", ""))
     task.spawn(function()
-        sendWebhook("✅ ทดสอบ Dashboard", "เชื่อมต่อ webhook สำเร็จ พร้อมแจ้งเตือน Mythic ขึ้นไป", 5763719)
+        sendWebhook("✅ " .. BRAND .. " | ทดสอบ webhook", "เชื่อมต่อสำเร็จ พร้อมแจ้งเตือน Mythic ขึ้นไป", 5763719)
     end)
 end)
 
@@ -223,7 +370,8 @@ local function checkResult(result)
             if os.clock() - S.LastNotify >= 1 then
                 S.LastNotify = os.clock()
                 task.spawn(function()
-                    sendWebhook("🎉 ได้ตัวละครหายาก!", "เจอ **" .. name:upper() .. "**\n```" .. joined:sub(1, 900) .. "```")
+                    sendWebhook("🎉 " .. BRAND .. " | ได้ตัวละครหายาก!",
+                        "เจอ **" .. name:upper() .. "**\n```" .. joined:sub(1, 900) .. "```")
                 end)
             end
             return
@@ -258,7 +406,6 @@ else
     log("ไม่พบ Remote ชื่อ Roll → กด 'จับ Remote ใหม่'")
 end
 
--- โหมดจับ Remote จากการกดในเกม
 local function handler(self, method, ...)
     if not S.Learn then return end
     if method ~= "FireServer" and method ~= "InvokeServer" then return end
@@ -311,7 +458,7 @@ end)
 -- ===== เริ่ม/หยุด =====
 local function setRunning(on)
     if on and not S.Remote then
-        log("ยังไม่มี Remote → กด 'จับ Remote ใหม่' แล้วกดสุ่มในเกม")
+        log("ยังไม่มี Remote → กด 'จับ Remote ใหม่'")
         return
     end
     S.Running = on
@@ -320,8 +467,10 @@ local function setRunning(on)
     else
         S.Elapsed = S.Elapsed + (os.clock() - S.StartTime)
     end
-    startBtn.Text = on and "⏹ หยุดสุ่ม" or "▶ เริ่มสุ่ม"
-    startBtn.BackgroundColor3 = on and Color3.fromRGB(180, 50, 50) or Color3.fromRGB(40, 150, 70)
+    startBtn.Text = on and "⏹  หยุดสุ่ม" or "▶  เริ่มสุ่ม"
+    startBtn.BackgroundColor3 = on and C.Red or C.Green
+    dot.BackgroundColor3 = on and C.Green or C.Muted
+    statusText.Text = on and "กำลังสุ่มอัตโนมัติ..." or "หยุดอยู่"
     log(on and "เริ่มสุ่มอัตโนมัติ" or "หยุดสุ่มแล้ว")
 end
 startBtn.MouseButton1Click:Connect(function() setRunning(not S.Running) end)
@@ -351,12 +500,10 @@ end)
 task.spawn(function()
     while gui.Parent do
         local t = S.Elapsed + (S.Running and (os.clock() - S.StartTime) or 0)
-        stats.Text = string.format(
-            " สถานะ: %s\n Remote: %s\n สุ่มรอบนี้: %d รอบ (≈ %d ตัว)\n Mythic ขึ้นไป: %d ครั้ง\n เวลารวม: %02d:%02d",
-            S.Running and "▶ กำลังสุ่ม" or "⏸ หยุด",
-            S.Remote and S.Remote.Name or "ยังไม่ได้เลือก",
-            S.Rounds, S.Rounds * 50, S.Hits, math.floor(t / 60), math.floor(t % 60)
-        )
+        vRounds.Text = tostring(S.Rounds)
+        vChars.Text = tostring(S.Rounds * 50)
+        vHits.Text = tostring(S.Hits)
+        vTime.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t % 3600 / 60), math.floor(t % 60))
         task.wait(0.5)
     end
 end)
@@ -367,4 +514,4 @@ LP.Idled:Connect(function()
     VirtualUser:ClickButton2(Vector2.new())
 end)
 
-log("พร้อมแล้ว วาง webhook → กดบันทึก → กดเริ่มสุ่ม")
+log("พร้อมแล้ว วาง webhook → บันทึก → เริ่มสุ่ม")
